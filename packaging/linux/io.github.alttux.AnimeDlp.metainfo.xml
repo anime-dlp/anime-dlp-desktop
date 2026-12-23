@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.alttux.AnimeDlp</id>
+
+  <name>anime-dlp</name>
+  <summary>Download and watch anime from the Kodik player</summary>
+  <summary xml:lang="ru">Просмотр и скачивание аниме с плеера Kodik</summary>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <developer id="io.github.alttux">
+    <name>alttux</name>
+  </developer>
+
+  <description>
+    <p>
+      anime-dlp Desktop is a GTK4 / libadwaita client with a built-in libmpv
+      player for browsing, streaming, and downloading anime through Kodik.
+    </p>
+    <p xml:lang="ru">
+      anime-dlp Desktop — графический клиент на GTK4 / libadwaita со встроенным
+      плеером libmpv для поиска, онлайн-просмотра и скачивания аниме с Kodik.
+    </p>
+    <p>Features:</p>
+    <p xml:lang="ru">Возможности:</p>
+    <ul>
+      <li>Catalog, genres, favorites, watch history, and live search</li>
+      <li xml:lang="ru">Каталог, категории по жанрам, избранное, история просмотра и живой поиск</li>
+      <li>Built-in hardware-accelerated libmpv video player with intro skip</li>
+      <li xml:lang="ru">Встроенный видеоплеер libmpv с аппаратным ускорением и пропуском опенинга</li>
+      <li>Multi-threaded downloading with resume and HLS fallback</li>
+      <li xml:lang="ru">Многопоточное скачивание с докачкой и поддержкой HLS</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.alttux.AnimeDlp.desktop</launchable>
+
+  <url type="homepage">https://github.com/anime-dlp/anime-dlp-desktop</url>
+  <url type="bugtracker">https://github.com/anime-dlp/anime-dlp-desktop/issues</url>
+
+  <provides>
+    <binary>anime-dlp-desktop</binary>
+    <binary>anime-dlp</binary>
+  </provides>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+  </categories>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="1.0.34" date="2026-12-23">
+      <description>
+        <p>Standalone anime-dlp-desktop repository release.</p>
+        <p xml:lang="ru">Выделение Desktop-клиента в отдельный репозиторий anime-dlp-desktop.</p>
+      </description>
+    </release>
+  </releases>
+</component>

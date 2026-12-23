@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools >= 77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anime-dlp-desktop"
+version = "1.0.34"
+description = "Кроссплатформенный Desktop-клиент anime-dlp на GTK4 + libadwaita + libmpv"
+readme = "README.md"
+requires-python = ">= 3.10"
+license = "MIT"
+authors = [
+    {name = "alttux"},
+]
+keywords = ["anime", "downloader", "gtk4", "libadwaita", "libmpv", "kodik"]
+classifiers = [
+    "Environment :: X11 Applications :: GTK",
+    "Natural Language :: Russian",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Video",
+]
+
+dependencies = [
+    "anime-dlp>=1.0.34",
+]
+
+[project.optional-dependencies]
+pygobject = [
+    "PyGObject>=3.50.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/anime-dlp/anime-dlp-desktop"
+Repository = "https://github.com/anime-dlp/anime-dlp-desktop"
+Issues = "https://github.com/anime-dlp/anime-dlp-desktop/issues"
+
+[project.scripts]
+anime-dlp-desktop = "anime_dlp_desktop.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+anime_dlp_desktop = [
+    "assets/icons/*",
+]

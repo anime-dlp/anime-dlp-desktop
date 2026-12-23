@@ -1,0 +1,130 @@
+app-id: io.github.alttux.AnimeDlp
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+command: anime-dlp-desktop
+
+finish-args:
+  # Сеть нужна и для Kodik, и для ffmpeg.
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Звук онлайн-плеера (libmpv → PipeWire/PulseAudio).
+  - --socket=pulseaudio
+  - --filesystem=xdg-run/pipewire-0:ro
+  # Папка загрузок по умолчанию (~/Downloads) и типичная папка для видео.
+  - --filesystem=xdg-download
+  - --filesystem=xdg-videos
+  # Кнопка «Показать в папке» намеренно зовёт FileManager1 напрямую.
+  - --talk-name=org.freedesktop.FileManager1
+
+modules:
+  - python3-deps.json
+
+  - name: libmpv
+    buildsystem: meson
+    config-opts:
+      - -Dlibmpv=true
+      - -Dcplayer=false
+      - -Dbuild-date=false
+      - -Dalsa=disabled
+      - -Djack=disabled
+      - -Dopenal=disabled
+      - -Dlua=disabled
+      - -Djavascript=disabled
+      - -Dlibbluray=disabled
+      - -Ddvdnav=disabled
+      - -Dcdda=disabled
+      - -Drubberband=disabled
+      - -Duchardet=disabled
+      - -Dvapoursynth=disabled
+      - -Dlibarchive=disabled
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /share/applications
+      - /share/bash-completion
+      - /share/doc
+      - /share/icons
+      - /share/man
+      - /share/zsh
+    sources:
+      - type: archive
+        url: https://github.com/mpv-player/mpv/archive/v0.42.0.tar.gz
+        sha256: bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd
+    modules:
+      - name: ffmpeg
+        cleanup:
+          - /include
+          - /lib/pkgconfig
+          - /share/ffmpeg/examples
+        config-opts:
+          - --enable-shared
+          - --disable-static
+          - --enable-gnutls
+          - --enable-gpl
+          - --disable-doc
+          - --enable-libv4l2
+          - --enable-libdav1d
+        sources:
+          - type: archive
+            url: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+            sha256: 1a4d394ae63d190a526cd052eb4415c556b5c5e2df37efab41a7de0b8fde2433
+
+      - name: libass
+        cleanup:
+          - /include
+          - /lib/*.la
+          - /lib/pkgconfig
+        config-opts:
+          - --disable-static
+        sources:
+          - type: archive
+            url: https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz
+            sha256: 2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc
+
+      - name: libplacebo
+        buildsystem: meson
+        cleanup:
+          - /include
+          - /lib/pkgconfig
+        sources:
+          - type: git
+            url: https://github.com/haasn/libplacebo.git
+            tag: v7.387.0
+            commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+
+  - name: anime-dlp-core
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
+    sources:
+      # Синхронизируется через scripts/sync_core_version.py (или --local-core в build.sh)
+      - type: git
+        url: https://github.com/anime-dlp/core.git
+        tag: v1.0.35
+
+  - name: anime-dlp-desktop
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
+      - install -Dm644 packaging/linux/io.github.alttux.AnimeDlp.desktop
+        ${FLATPAK_DEST}/share/applications/io.github.alttux.AnimeDlp.desktop
+      - install -Dm644 packaging/linux/io.github.alttux.AnimeDlp.metainfo.xml
+        ${FLATPAK_DEST}/share/metainfo/io.github.alttux.AnimeDlp.metainfo.xml
+      - install -Dm644 packaging/linux/icons/io.github.alttux.AnimeDlp.svg
+        ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.alttux.AnimeDlp.svg
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .venv
+          - build
+          - dist
+          - packaging/flatpak/.flatpak-builder
+          - packaging/flatpak/build-dir
+          - packaging/flatpak/repo
+          - docs/screenshots

@@ -1,0 +1,90 @@
+name: macOS GTK DMG
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag_name:
+        description: "Тег релиза, к которому нужно прикрепить .dmg"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-dmg:
+    name: macOS arm64 GTK4 + libmpv (.dmg)
+    runs-on: macos-15
+    env:
+      PYTHON_FORMULA: python@3.14
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref }}
+
+      - name: Install Homebrew GTK4, libadwaita, PyGObject, libmpv & create-dmg
+        run: |
+          brew update
+          brew install "$PYTHON_FORMULA" gtk4 libadwaita pygobject3 \
+            adwaita-icon-theme hicolor-icon-theme gobject-introspection \
+            librsvg mpv ffmpeg create-dmg
+
+      - name: Prepare Python environment with anime-dlp core & desktop
+        run: |
+          PYTHON_PATH="$(brew --prefix "$PYTHON_FORMULA")/bin/python${PYTHON_FORMULA#python@}"
+          "$PYTHON_PATH" -m venv --system-site-packages .venv
+          .venv/bin/pip install --upgrade pip wheel setuptools
+          CORE_TAG="$(tr -d '[:space:]' < core-version.txt)"
+          CORE_VER="${CORE_TAG#v}"
+          WHEEL_URL="https://github.com/anime-dlp/core/releases/download/${CORE_TAG}/anime_dlp-${CORE_VER}-py3-none-any.whl"
+          .venv/bin/pip install "$WHEEL_URL" || .venv/bin/pip install "git+https://github.com/anime-dlp/core.git@${CORE_TAG}"
+          .venv/bin/pip install --no-deps .
+
+      - name: Build standalone AnimeDlpDesktop.app & run --self-test
+        run: |
+          chmod +x packaging/macos/*.sh scripts/*.sh
+          ./packaging/macos/build_macos.sh
+
+      - name: Determine DMG name
+        id: artifact-info
+        run: |
+          VERSION=$(grep -m1 '^version = ' pyproject.toml | sed -E 's/version = "(.*)"/\1/')
+          if [ -z "$VERSION" ]; then
+            VERSION=$(date +%Y%m%d)
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "dmg=AnimeDlp-Desktop-macOS-${VERSION}-arm64.dmg" >> "$GITHUB_OUTPUT"
+
+      - name: Package DMG & checksum
+        run: |
+          DMG_NAME="${{ steps.artifact-info.outputs.dmg }}"
+          ./packaging/macos/build_dmg.sh "dist/AnimeDlpDesktop.app" "AnimeDlpDesktop" "dist/$DMG_NAME"
+          cd dist
+          shasum -a 256 "$DMG_NAME" > "${DMG_NAME}.sha256"
+          cat "${DMG_NAME}.sha256"
+          ls -lh "$DMG_NAME"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: anime-dlp-desktop-macos-arm64
+          path: |
+            dist/*.dmg
+            dist/*.sha256
+
+      - name: Attach DMG to GitHub Release
+        if: inputs.tag_name != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DMG_NAME="${{ steps.artifact-info.outputs.dmg }}"
+          gh release upload "${{ inputs.tag_name }}" \
+            "dist/${DMG_NAME}" \
+            "dist/${DMG_NAME}.sha256" \
+            --clobber
