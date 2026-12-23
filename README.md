@@ -19,7 +19,7 @@
 | Репозиторий | Назначение |
 |-------------|------------|
 | **[anime-dlp/core](https://github.com/anime-dlp/core)** | Общее Python-ядро (`anime_dlp.core`) и CLI (`anime-dlp`) |
-| **[anime-dlp/anime-dlp-desktop](https://github.com/anime-dlp/anime-dlp-desktop)** *(этот репозиторий)* | Desktop GUI на **GTK4 + libadwaita + libmpv** (Flatpak + macOS `.dmg` + Windows MSYS2) |
+| **[anime-dlp/anime-dlp-desktop](https://github.com/anime-dlp/anime-dlp-desktop)** *(этот репозиторий)* | Desktop GUI на **GTK4 + libadwaita + libmpv** (Flatpak + macOS `.dmg` + Windows `.exe` установщик) |
 | **[anime-dlp/anime-dlp-apple](https://github.com/anime-dlp/anime-dlp-apple)** | Нативный Apple GUI на **SwiftUI (Liquid Glass) + AVKit** для macOS, iOS и iPadOS |
 | **[anime-dlp/homebrew-tap](https://github.com/anime-dlp/homebrew-tap)** | Официальный Homebrew tap (`brew tap anime-dlp/tap`) |
 
@@ -85,9 +85,15 @@ brew install python@3.14 gtk4 libadwaita pygobject3 adwaita-icon-theme hicolor-i
 ./packaging/macos/build_dmg.sh dist/AnimeDlpDesktop.app AnimeDlpDesktop dist/AnimeDlp-Desktop-macOS-arm64.dmg
 ```
 
-### Windows (MSYS2)
+### Windows (установщик `.exe`)
 
-Подробная пошаговая инструкция для запуска GTK4 GUI на Windows через MSYS2 — в [docs/WINDOWS.md](docs/WINDOWS.md).
+Автономный установщик **`AnimeDlp-Desktop-Windows-*-x64-Setup.exe`** (включает Python, GTK4, libadwaita, **`libmpv`** и **`ffmpeg`** — ничего дополнительно устанавливать не нужно) собирается автоматически в CI на каждый релиз:
+
+1. Скачайте `AnimeDlp-Desktop-Windows-*-x64-Setup.exe` со страницы [Releases](https://github.com/anime-dlp/anime-dlp-desktop/releases).
+2. Запустите установщик — по умолчанию приложение ставится для текущего пользователя без прав администратора (при желании можно выбрать установку для всех пользователей).
+3. Запустите **Anime Downloader** из меню «Пуск» или с рабочего стола.
+
+Инструкция по локальной сборке Windows-установщика через MSYS2 MinGW (UCRT64) и Inno Setup — в [docs/WINDOWS.md](docs/WINDOWS.md).
 
 ---
 
