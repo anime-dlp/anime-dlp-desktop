@@ -1,0 +1,174 @@
+name: Windows Installer (Inno Setup)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag_name:
+        description: "Тег релиза, к которому нужно прикрепить установщик (.exe)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    name: Windows x64 GTK4 + libmpv (Inno Setup)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag_name != '' && inputs.tag_name || github.ref }}
+
+      - name: Setup MSYS2 UCRT64 (GTK4, libadwaita, PyGObject, libmpv, ffmpeg, MinGW)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-pip
+            mingw-w64-ucrt-x86_64-python-setuptools
+            mingw-w64-ucrt-x86_64-python-wheel
+            mingw-w64-ucrt-x86_64-python-pillow
+            mingw-w64-ucrt-x86_64-python-gobject
+            mingw-w64-ucrt-x86_64-python-cairo
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-gsettings-desktop-schemas
+            mingw-w64-ucrt-x86_64-adwaita-icon-theme
+            mingw-w64-ucrt-x86_64-hicolor-icon-theme
+            mingw-w64-ucrt-x86_64-librsvg
+            mingw-w64-ucrt-x86_64-mpv
+            mingw-w64-ucrt-x86_64-ffmpeg
+
+      - name: Build standalone Windows bundle & run isolated --self-test
+        shell: msys2 {0}
+        run: |
+          chmod +x packaging/windows/build_windows.sh
+          ./packaging/windows/build_windows.sh
+
+      - name: Determine installer metadata
+        id: artifact-info
+        run: |
+          $pyproject = Get-Content -Raw -Encoding UTF8 pyproject.toml
+          if ($pyproject -match '(?m)^version\s*=\s*"([^"]+)"') {
+            $version = $Matches[1]
+          } else {
+            $version = Get-Date -Format "yyyyMMdd"
+          }
+          $baseName = "AnimeDlp-Desktop-Windows-${version}-x64-Setup"
+          $exeName = "${baseName}.exe"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "base_name=$baseName"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "exe=$exeName"
+
+      - name: Build Inno Setup installer & SHA-256 checksum
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) {
+              $iscc = $cmd.Source
+            } else {
+              choco install -y innosetup
+              $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            }
+          }
+          $repo = (Get-Location).Path
+          $version = "${{ steps.artifact-info.outputs.version }}"
+          $baseName = "${{ steps.artifact-info.outputs.base_name }}"
+          $exeName = "${{ steps.artifact-info.outputs.exe }}"
+
+          & $iscc `
+            "/DMyAppVersion=$version" `
+            "/DSourceDir=$repo\dist\AnimeDlpDesktop" `
+            "/DOutputDir=$repo\dist" `
+            "/DOutputBaseFilename=$baseName" `
+            "/DIconFile=$repo\build\windows\AnimeDlpDesktop.ico" `
+            "$repo\packaging\windows\installer.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC.exe failed with exit code $LASTEXITCODE"
+          }
+
+          $exePath = Join-Path $repo "dist\$exeName"
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $exePath).Hash.ToLowerInvariant()
+          "$hash  $exeName" | Set-Content -Path "${exePath}.sha256" -Encoding ascii
+          Get-Content "${exePath}.sha256"
+          Get-Item $exePath | Select-Object Name, Length
+
+      - name: Smoke-test installer (silent install, isolated --self-test, silent uninstall)
+        run: |
+          $repo = (Get-Location).Path
+          $exeName = "${{ steps.artifact-info.outputs.exe }}"
+          $setupPath = Join-Path $repo "dist\$exeName"
+          $installDir = "C:\anime-dlp-install-test"
+
+          if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+
+          Write-Host "==> Silent install to $installDir..."
+          $p = Start-Process -FilePath $setupPath -ArgumentList @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$installDir"
+          ) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with code $($p.ExitCode)" }
+
+          $guiExe = Join-Path $installDir "bin\AnimeDlpDesktop.exe"
+          $cliExe = Join-Path $installDir "bin\anime-dlp-desktop-cli.exe"
+          $ffmpegExe = Join-Path $installDir "bin\ffmpeg.exe"
+          foreach ($f in @($guiExe, $cliExe, $ffmpegExe)) {
+            if (-not (Test-Path $f)) { throw "Expected installed file missing: $f" }
+          }
+
+          Write-Host "==> Running installed --self-test with clean PATH (no MSYS2)..."
+          $oldPath = $env:PATH
+          try {
+            $env:PATH = "C:\Windows\System32;C:\Windows"
+            $env:ANIME_DLP_REQUIRE_FFMPEG = "1"
+            & $cliExe --self-test
+            if ($LASTEXITCODE -ne 0) { throw "Installed --self-test failed with code $LASTEXITCODE" }
+          } finally {
+            $env:PATH = $oldPath
+            Remove-Item Env:ANIME_DLP_REQUIRE_FFMPEG -ErrorAction SilentlyContinue
+          }
+
+          Write-Host "==> Silent uninstall..."
+          $uninst = Join-Path $installDir "unins000.exe"
+          if (-not (Test-Path $uninst)) { throw "Uninstaller missing: $uninst" }
+          $u = Start-Process -FilePath $uninst -ArgumentList @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          ) -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "Uninstaller exited with code $($u.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path $guiExe) { throw "Application binary still exists after uninstall: $guiExe" }
+          Write-Host "==> Installer smoke test PASSED!"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: anime-dlp-desktop-windows-x64
+          path: |
+            dist/*-Setup.exe
+            dist/*-Setup.exe.sha256
+
+      - name: Attach installer to GitHub Release
+        if: inputs.tag_name != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exeName = "${{ steps.artifact-info.outputs.exe }}"
+          gh release upload "${{ inputs.tag_name }}" `
+            "dist/${exeName}" `
+            "dist/${exeName}.sha256" `
+            --clobber

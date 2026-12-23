@@ -89,6 +89,16 @@ jobs:
     with:
       tag_name: ${{ needs.tag.outputs.tag }}
 
+  windows-installer:
+    name: Windows Installer (Inno Setup)
+    needs: tag
+    if: needs.tag.outputs.should_release == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      tag_name: ${{ needs.tag.outputs.tag }}
+
   homebrew:
     name: Update Homebrew tap (anime-dlp-desktop)
     needs: [tag, macos-dmg]

@@ -1,4 +1,7 @@
 import argparse
+from importlib import resources
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -13,7 +16,8 @@ def _run_self_test() -> int:
 
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, Gtk  # noqa: F401
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import Adw, GdkPixbuf, Gtk  # noqa: F401
 
     from anime_dlp import __version__ as core_version
     from anime_dlp.core import GENRES, get_genre_poster
@@ -23,21 +27,33 @@ def _run_self_test() -> int:
     if posters_ok != len(GENRES):
         raise RuntimeError(f"Expected {len(GENRES)} genre posters, got {posters_ok}")
 
+    # Проверяем, что GDK-Pixbuf + SVG loader (librsvg) действительно работают.
+    svg_res = resources.files("anime_dlp_desktop") / "assets" / "icons" / "io.github.alttux.AnimeDlp.svg"
+    with resources.as_file(svg_res) as svg_path:
+        pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(svg_path))
+        if pixbuf is None or pixbuf.get_width() <= 0 or pixbuf.get_height() <= 0:
+            raise RuntimeError(f"Failed to decode app SVG icon: {svg_path}")
+
     libmpv = mpv_backend.load_libmpv()
     if libmpv is None:
         raise RuntimeError(mpv_backend.unavailable_reason() or "libmpv failed to load")
 
+    ffmpeg_path = shutil.which("ffmpeg")
+    if os.environ.get("ANIME_DLP_REQUIRE_FFMPEG") == "1" and not ffmpeg_path:
+        raise RuntimeError("ffmpeg binary not found in PATH")
+
     print(
         f"SELF_TEST_OK desktop={__version__} core={core_version} "
-        f"genres={len(GENRES)} posters={posters_ok} libmpv=ok"
+        f"genres={len(GENRES)} posters={posters_ok} svg=ok libmpv=ok "
+        f"ffmpeg={'ok' if ffmpeg_path else 'missing'}"
     )
     return 0
 
 
 def main() -> None:
-    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
     parser = argparse.ArgumentParser(description="Anime Downloader Desktop (GTK4)")
     parser.add_argument(

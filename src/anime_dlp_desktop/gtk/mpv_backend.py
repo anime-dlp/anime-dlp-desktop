@@ -149,6 +149,7 @@ class MpvOpenGLFBO(ctypes.Structure):
 
 _libmpv: ctypes.CDLL | None = None
 _libmpv_load_error: str | None = None
+_dll_dir_handles: list[Any] = []
 
 
 def _candidate_library_names() -> list[str]:
@@ -173,7 +174,17 @@ def _candidate_library_names() -> list[str]:
             ]
         )
     elif sys.platform == "win32":
-        names.extend(["libmpv-2.dll", "mpv-2.dll", "mpv-1.dll", "libmpv.dll"])
+        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+        names.extend(
+            [
+                os.path.join(exe_dir, "libmpv-2.dll"),
+                os.path.join(exe_dir, "mpv-2.dll"),
+                "libmpv-2.dll",
+                "mpv-2.dll",
+                "mpv-1.dll",
+                "libmpv.dll",
+            ]
+        )
     else:
         names.extend(["libmpv.so.2", "libmpv.so.1", "libmpv.so"])
     found = ctypes.util.find_library("mpv")
@@ -269,6 +280,14 @@ def load_libmpv() -> ctypes.CDLL | None:
     errors: list[str] = []
     for candidate in _candidate_library_names():
         try:
+            if sys.platform == "win32" and hasattr(os, "add_dll_directory"):
+                if os.path.sep in candidate or "/" in candidate:
+                    cand_dir = os.path.dirname(os.path.abspath(candidate))
+                    if cand_dir and os.path.isdir(cand_dir):
+                        try:
+                            _dll_dir_handles.append(os.add_dll_directory(cand_dir))
+                        except OSError:
+                            pass
             lib = ctypes.CDLL(candidate)
             _configure_signatures(lib)
             _libmpv = lib

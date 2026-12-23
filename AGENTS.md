@@ -15,7 +15,8 @@ anime-dlp-desktop/
 ├── packaging/
 │   ├── flatpak/             # io.github.alttux.AnimeDlp.yml, python3-deps.json, build.sh
 │   ├── linux/               # .desktop, .metainfo.xml, .svg иконка
-│   └── macos/               # bundle_gtk_macos.py, build_macos.sh, build_dmg.sh, make_icns.sh
+│   ├── macos/               # bundle_gtk_macos.py, build_macos.sh, build_dmg.sh, make_icns.sh
+│   └── windows/             # launcher.c, bundle_gtk_windows.py, build_windows.sh, installer.iss
 ├── scripts/
 │   ├── dev_setup.sh         # Настройка .venv с автоматическим editable ../core
 │   ├── bump_version.py      # Инкремент версии в pyproject.toml + metainfo.xml (CI)
