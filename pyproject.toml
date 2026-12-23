@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "anime-dlp-desktop"
-version = "1.0.34"
+version = "1.0.35"
 description = "Кроссплатформенный Desktop-клиент anime-dlp на GTK4 + libadwaita + libmpv"
 readme = "README.md"
 requires-python = ">= 3.10"
