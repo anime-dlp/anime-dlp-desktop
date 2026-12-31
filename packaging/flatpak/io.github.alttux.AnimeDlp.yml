@@ -104,7 +104,7 @@ modules:
       # Синхронизируется через scripts/sync_core_version.py (или --local-core в build.sh)
       - type: git
         url: https://github.com/anime-dlp/core.git
-        tag: v1.0.35
+        tag: v1.0.37
 
   - name: anime-dlp-desktop
     buildsystem: simple
