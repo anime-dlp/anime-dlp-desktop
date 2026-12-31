@@ -86,6 +86,33 @@ class FavoritesGroupingTests(unittest.TestCase):
             ["Просмотрено", "Начато", "Не начато"],
         )
 
+    @patch("anime_dlp_desktop.gtk.cover_card.CoverCard._start_poster_load")
+    def test_watched_movie_moves_from_in_progress_to_watched(self, mock_poster):
+        item_movie = {
+            "shikimori_id": "movie_1",
+            "title": "Movie Anime",
+            "episodes_count": 1,
+            "material_data": {"anime_kind": "movie", "episodes_total": 1},
+        }
+        favorites.toggle(item_movie)
+
+        # Начатый просмотр фильма (позиция сохранена, но ещё не досмотрен)
+        watch_history.save_position("movie_1", episode=0, position=300.0, duration=5400.0, series_count=0)
+        tab = FavoritesTab(MagicMock())
+        tab.reload()
+
+        header = tab.groups_box.get_first_child()
+        self.assertEqual(header.get_first_child().get_next_sibling().get_label(), watch_history.STATUS_IN_PROGRESS)
+        self.assertIsNone(header.get_next_sibling().get_next_sibling())
+
+        # После досмотра фильм должен перейти из «Начато» в «Просмотрено»
+        watch_history.mark_watched("movie_1", episode=0, series_count=0)
+        tab.reload()
+
+        header = tab.groups_box.get_first_child()
+        self.assertEqual(header.get_first_child().get_next_sibling().get_label(), watch_history.STATUS_WATCHED)
+        self.assertIsNone(header.get_next_sibling().get_next_sibling())
+
 
 if __name__ == "__main__":
     unittest.main()
