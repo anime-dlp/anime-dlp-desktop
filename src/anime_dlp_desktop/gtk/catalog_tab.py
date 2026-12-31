@@ -103,7 +103,9 @@ class CatalogTab(Gtk.Box):
             self.window.show_toast(f"Ошибка загрузки: {error}")
         else:
             for item in items:
-                self.flow_box.append(CoverCard(item, on_click=self._on_card_clicked))
+                self.flow_box.append(
+                    CoverCard(item, on_click=self._on_card_clicked, window=self.window)
+                )
                 prefetch.prefetch(item.get("shikimori_id"))
             self._next_cursor = next_cursor
         return GLib.SOURCE_REMOVE
