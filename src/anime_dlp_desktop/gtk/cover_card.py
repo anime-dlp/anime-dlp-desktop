@@ -5,6 +5,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 from anime_dlp.core import watch_history
 from anime_dlp.core.anime_info import extract_anime_info
 from anime_dlp.core.cache import fetch_image_cached
+from anime_dlp_desktop.gtk.anime_actions import attach_anime_context_menu
 
 _WIDTH = 140
 _HEIGHT = 200
@@ -15,11 +16,24 @@ class CoverCard(Gtk.Button):
     (так сделаны карточки жанров в «Категориях»): подпись показывается сразу,
     а обложка привязывается позже через set_item(), когда её найдут в фоне."""
 
-    def __init__(self, item: dict | None, on_click, title: str | None = None):
+    def __init__(
+        self,
+        item: dict | None,
+        on_click,
+        title: str | None = None,
+        window=None,
+        on_favorite_toggled=None,
+    ):
         super().__init__(css_classes=["flat"], halign=Gtk.Align.START)
         self._item = item
         self._on_click = on_click
         self.connect("clicked", lambda *_: self._on_click(self._item))
+        attach_anime_context_menu(
+            self,
+            window=window,
+            get_item=lambda: self._item,
+            on_favorite_toggled=on_favorite_toggled,
+        )
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=_WIDTH)
 

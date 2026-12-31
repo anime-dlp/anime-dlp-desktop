@@ -1,15 +1,20 @@
 import re
 import threading
-from pathlib import Path
 
 import requests
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 from anime_dlp.core import favorites, translations as translations_storage, watch_history
 from anime_dlp.core.anime_info import AnimeInfo, build_detail_rows, extract_anime_info
 from anime_dlp.core.cache import fetch_image_cached
 from anime_dlp.core import prefetch
 from anime_dlp.core.formatting import format_time
+from anime_dlp_desktop.gtk.anime_actions import (
+    get_shikimori_url,
+    next_play_episode,
+    start_download,
+)
+from anime_dlp_desktop.gtk.poster_viewer import PosterViewerPage
 from anime_dlp_desktop.gtk.related_card import RelatedAnimeCard
 
 
@@ -29,6 +34,7 @@ class DetailsPage(Adw.NavigationPage):
         self._syncing_favorite = False
         self._related_items: list[dict] | None = None
         self.related_box: Gtk.Box | None = None
+        self._poster_texture: Gdk.Texture | None = None
 
         toolbar_view = Adw.ToolbarView()
         toolbar_view.add_top_bar(Adw.HeaderBar())
@@ -56,10 +62,15 @@ class DetailsPage(Adw.NavigationPage):
             can_shrink=True,
             halign=Gtk.Align.START,
             valign=Gtk.Align.START,
+            tooltip_text="Нажмите, чтобы открыть постер",
             css_classes=["rounded-poster"],
         )
         self.poster_picture.set_overflow(Gtk.Overflow.HIDDEN)
         self.poster_picture.set_size_request(200, 280)
+        self.poster_picture.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        poster_click = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
+        poster_click.connect("released", self._on_poster_clicked)
+        self.poster_picture.add_controller(poster_click)
         self.poster_picture.set_visible(False)
 
         self.stack.set_visible_child_name("loading")
@@ -118,9 +129,20 @@ class DetailsPage(Adw.NavigationPage):
             texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(data))
         except GLib.Error:
             return GLib.SOURCE_REMOVE
+        self._poster_texture = texture
         self.poster_picture.set_paintable(texture)
         self.poster_picture.set_visible(True)
         return GLib.SOURCE_REMOVE
+
+    def _on_poster_clicked(self, _gesture, n_press: int, _x: float, _y: float):
+        if n_press == 1 and self._poster_texture is not None:
+            self.window.push_page(
+                PosterViewerPage(
+                    window=self.window,
+                    texture=self._poster_texture,
+                    title=self.item.get("title", "Постер"),
+                )
+            )
 
     def _fetch_info_worker(self):
         try:
@@ -340,25 +362,16 @@ class DetailsPage(Adw.NavigationPage):
             )
 
     def _get_next_play_episode(self) -> int:
-        if self.is_movie:
-            return 0
-        first = 1
-        last = self.series_count or 1
+        translation = None
         if hasattr(self, "translation_combo") and self.translations:
             selected = self.translation_combo.get_selected()
             if selected != Gtk.INVALID_LIST_POSITION and selected < len(self.translations):
-                first, last = self.translations[selected].get(
-                    "series_range", (first, last)
-                )
-
-        sid = self.item.get("shikimori_id")
-        watched = watch_history.watched_episodes(sid)
-
-        for ep in range(first, last + 1):
-            if ep not in watched:
-                return ep
-
-        return first
+                translation = self.translations[selected]
+        return next_play_episode(
+            self.item.get("shikimori_id"),
+            0 if self.is_movie else self.series_count,
+            translation,
+        )
 
     def _update_play_main_button(self):
         if not hasattr(self, "play_main_button") or not self.translations:
@@ -408,12 +421,7 @@ class DetailsPage(Adw.NavigationPage):
             css_classes=["title-1"],
         )
 
-        sid = self.item.get("shikimori_id")
-        shiki_url = (self.item.get("material_data") or {}).get("shikimori_url")
-        if not shiki_url and sid:
-            shiki_sid = str(sid).strip()
-            shiki_sid = shiki_sid if shiki_sid.startswith("z") else f"z{shiki_sid}"
-            shiki_url = f"https://shikimori.one/animes/{shiki_sid}"
+        shiki_url = get_shikimori_url(self.item)
 
         self.favorite_button = Gtk.ToggleButton(
             active=favorites.is_favorite(self.item.get("shikimori_id")),
@@ -633,47 +641,4 @@ class DetailsPage(Adw.NavigationPage):
                 self.window.show_toast("Выберите хотя бы одну серию")
                 return
 
-        from anime_dlp.core import settings as app_settings
-
-        ask = app_settings.get_setting("ask_download_folder", True)
-        if not ask:
-            from anime_dlp_desktop.gtk.download_page import DownloadPage
-
-            self.window.push_page(
-                DownloadPage(
-                    window=self.window,
-                    item=self.item,
-                    translation_id=translation["id"],
-                    eps_to_download=eps_to_download,
-                    download_dir=self.window.download_dir,
-                )
-            )
-            return
-
-        dialog = Gtk.FileDialog(title="Выберите папку для скачивания")
-        # Стартуем с папки из настроек / -d
-        dialog.set_initial_folder(Gio.File.new_for_path(str(self.window.download_dir)))
-        dialog.select_folder(self.window, None, self._on_folder_chosen, (translation, eps_to_download))
-
-    def _on_folder_chosen(self, dialog, result, user_data):
-        translation, eps_to_download = user_data
-        try:
-            gfile = dialog.select_folder_finish(result)
-        except GLib.Error:
-            return
-        if gfile is None:
-            return
-
-        download_dir = Path(gfile.get_path())
-
-        from anime_dlp_desktop.gtk.download_page import DownloadPage
-
-        self.window.push_page(
-            DownloadPage(
-                window=self.window,
-                item=self.item,
-                translation_id=translation["id"],
-                eps_to_download=eps_to_download,
-                download_dir=download_dir,
-            )
-        )
+        start_download(self.window, self.item, translation, eps_to_download)

@@ -74,6 +74,15 @@ flowboxchild:selected {
     padding: 4px 12px;
     font-size: 0.9em;
 }
+
+.poster-viewer-bg {
+    background-color: black;
+}
+
+.poster-viewer-bar {
+    border-radius: 12px;
+    padding: 6px 10px;
+}
 """
 
 

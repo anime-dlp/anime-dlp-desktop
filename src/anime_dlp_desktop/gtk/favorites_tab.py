@@ -113,7 +113,14 @@ class FavoritesTab(Gtk.Box):
 
             flow_box = _create_flow_box()
             for item in group_items:
-                flow_box.append(CoverCard(item, on_click=self._on_card_clicked))
+                flow_box.append(
+                    CoverCard(
+                        item,
+                        on_click=self._on_card_clicked,
+                        window=self.window,
+                        on_favorite_toggled=lambda *_: self.reload(),
+                    )
+                )
             self.groups_box.append(flow_box)
 
         self.stack.set_visible_child_name("items" if has_any_items else "empty")
